@@ -10,6 +10,8 @@ import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.CharPool;
+import com.liferay.petra.string.StringBundler;
+import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
@@ -40,6 +42,7 @@ import java.io.InputStream;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.osgi.framework.BundleContext;
 import org.osgi.service.component.annotations.Activate;
@@ -116,7 +119,9 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			bundleContext, NodeParser.class, null,
 			ServiceReferenceMapperFactory.create(
 				bundleContext,
-				(nodeParser, emitter) -> emitter.emit(nodeParser.getKey())));
+				(nodeParser, emitter) -> emitter.emit(
+					_getKey(
+						nodeParser.getNamespaceURI(), nodeParser.getKey()))));
 
 		_validate = GetterUtil.getBoolean(properties.get("validating"), true);
 	}
@@ -132,6 +137,32 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 		Element childElement = element.addElement(elementName);
 
 		childElement.addText(text);
+	}
+
+	private String _getKey(Element rootElement, Element nodeElement) {
+		String namespaceURI = null;
+
+		if (!Objects.equals(
+				nodeElement.getNamespaceURI(), rootElement.getNamespaceURI())) {
+
+			namespaceURI = nodeElement.getNamespaceURI();
+		}
+
+		return _getKey(
+			namespaceURI,
+			StringUtil.toUpperCase(
+				StringUtil.replace(
+					nodeElement.getName(), CharPool.DASH, CharPool.UNDERLINE)));
+	}
+
+	private String _getKey(String namespaceURI, String key) {
+		if (Validator.isNull(namespaceURI)) {
+			return key;
+		}
+
+		return StringBundler.concat(
+			StringPool.OPEN_CURLY_BRACE, namespaceURI,
+			StringPool.CLOSE_CURLY_BRACE, key);
 	}
 
 	private Definition _parse(Document document) throws Exception {
@@ -155,15 +186,13 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			Comparator.comparing(Element::getName));
 
 		for (Element nodeElement : nodeElements) {
-			NodeParser<Node> nodeParser = _serviceTrackerMap.getService(
-				StringUtil.toUpperCase(
-					StringUtil.replace(
-						nodeElement.getName(), CharPool.DASH,
-						CharPool.UNDERLINE)));
+			String key = _getKey(rootElement, nodeElement);
+
+			NodeParser<Node> nodeParser = _serviceTrackerMap.getService(key);
 
 			if (nodeParser == null) {
 				throw new KaleoDefinitionValidationException.InvalidNodeType(
-					nodeElement.getName());
+					key);
 			}
 
 			definition.addNode(nodeParser.parse(nodeElement));

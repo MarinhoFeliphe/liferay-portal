@@ -21,6 +21,10 @@ public interface NodeParser<T extends Node> {
 		return nodeType.name();
 	}
 
+	public default String getNamespaceURI() {
+		return null;
+	}
+
 	public default NodeType getNodeType() {
 		return null;
 	}

@@ -512,6 +512,7 @@
 			<xs:element ref="service" />
 			<xs:element ref="state" />
 			<xs:element ref="task" />
+			<xs:any namespace="##other" processContents="lax" />
 		</xs:choice>
 	</xs:group>
 	<xs:group name="task-actions-group">
