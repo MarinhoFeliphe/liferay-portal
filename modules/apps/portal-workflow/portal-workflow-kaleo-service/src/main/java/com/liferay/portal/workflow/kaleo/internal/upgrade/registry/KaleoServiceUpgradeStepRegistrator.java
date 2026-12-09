@@ -267,6 +267,11 @@ public class KaleoServiceUpgradeStepRegistrator
 				"KaleoDefinition", "title", "TEXT null"),
 			UpgradeProcessFactory.alterColumnType(
 				"KaleoDefinitionVersion", "title", "TEXT null"));
+
+		registry.register(
+			"4.7.1", "4.8.0",
+			new com.liferay.portal.workflow.kaleo.internal.upgrade.v4_8_0.
+				KaleoDefinitionContentUpgradeProcess());
 	}
 
 }
