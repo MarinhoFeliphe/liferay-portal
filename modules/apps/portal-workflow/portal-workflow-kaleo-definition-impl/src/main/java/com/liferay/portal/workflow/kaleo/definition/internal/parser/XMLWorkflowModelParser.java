@@ -10,12 +10,10 @@ import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
-import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.ListUtil;
-import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowDefinitionFileException;
@@ -25,31 +23,15 @@ import com.liferay.portal.kernel.xml.Element;
 import com.liferay.portal.kernel.xml.SAXReaderUtil;
 import com.liferay.portal.workflow.kaleo.definition.AIDecision;
 import com.liferay.portal.workflow.kaleo.definition.AIHubAgent;
-import com.liferay.portal.workflow.kaleo.definition.Action;
-import com.liferay.portal.workflow.kaleo.definition.ActionAware;
-import com.liferay.portal.workflow.kaleo.definition.AddressRecipient;
 import com.liferay.portal.workflow.kaleo.definition.AskAHuman;
-import com.liferay.portal.workflow.kaleo.definition.AssigneesRecipient;
-import com.liferay.portal.workflow.kaleo.definition.Assignment;
 import com.liferay.portal.workflow.kaleo.definition.Condition;
 import com.liferay.portal.workflow.kaleo.definition.Definition;
-import com.liferay.portal.workflow.kaleo.definition.DelayDuration;
-import com.liferay.portal.workflow.kaleo.definition.DurationScale;
 import com.liferay.portal.workflow.kaleo.definition.Fork;
 import com.liferay.portal.workflow.kaleo.definition.HTTPRequestNode;
 import com.liferay.portal.workflow.kaleo.definition.Join;
 import com.liferay.portal.workflow.kaleo.definition.JoinXor;
 import com.liferay.portal.workflow.kaleo.definition.LLM;
 import com.liferay.portal.workflow.kaleo.definition.Node;
-import com.liferay.portal.workflow.kaleo.definition.Notification;
-import com.liferay.portal.workflow.kaleo.definition.NotificationAware;
-import com.liferay.portal.workflow.kaleo.definition.NotificationReceptionType;
-import com.liferay.portal.workflow.kaleo.definition.ResourceActionAssignment;
-import com.liferay.portal.workflow.kaleo.definition.RoleAssignment;
-import com.liferay.portal.workflow.kaleo.definition.RoleRecipient;
-import com.liferay.portal.workflow.kaleo.definition.ScriptAction;
-import com.liferay.portal.workflow.kaleo.definition.ScriptAssignment;
-import com.liferay.portal.workflow.kaleo.definition.ScriptRecipient;
 import com.liferay.portal.workflow.kaleo.definition.ServiceNode;
 import com.liferay.portal.workflow.kaleo.definition.Setting;
 import com.liferay.portal.workflow.kaleo.definition.State;
@@ -58,19 +40,14 @@ import com.liferay.portal.workflow.kaleo.definition.TaskForm;
 import com.liferay.portal.workflow.kaleo.definition.TaskFormReference;
 import com.liferay.portal.workflow.kaleo.definition.Timer;
 import com.liferay.portal.workflow.kaleo.definition.Transition;
-import com.liferay.portal.workflow.kaleo.definition.UpdateStatusAction;
-import com.liferay.portal.workflow.kaleo.definition.UserAssignment;
-import com.liferay.portal.workflow.kaleo.definition.UserRecipient;
+import com.liferay.portal.workflow.kaleo.definition.internal.parser.util.NodeParserUtil;
 import com.liferay.portal.workflow.kaleo.definition.parser.WorkflowModelParser;
 import com.liferay.portal.workflow.kaleo.definition.util.WorkflowDefinitionContentUtil;
 
 import java.io.InputStream;
 
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -144,35 +121,12 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 		_validate = GetterUtil.getBoolean(properties.get("validating"), true);
 	}
 
-	private void _addJSONArraySetting(
-			Element element, String elementName, String settingName,
-			Set<Setting> settings)
-		throws Exception {
-
-		String json = _normalizeJSONArrayJSON(
-			element.elementTextTrim(elementName));
-
-		if (json != null) {
-			settings.add(new Setting(settingName, json));
-		}
-	}
-
 	private void _addTextElement(
 		Element element, String elementName, String text) {
 
 		Element childElement = element.addElement(elementName);
 
 		childElement.addText(text);
-	}
-
-	private String _normalizeJSONArrayJSON(String json) throws Exception {
-		if (Validator.isNull(json)) {
-			return json;
-		}
-
-		return _jsonFactory.createJSONArray(
-			json
-		).toString();
 	}
 
 	private String _normalizeJSONObjectJSON(String json) throws Exception {
@@ -352,12 +306,12 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			aiDecisionElement.elementTextTrim("name"));
 
 		aiDecision.setLabelMap(
-			_parseLabels(aiDecisionElement.element("labels")));
+			NodeParserUtil.parseLabels(aiDecisionElement.element("labels")));
 		aiDecision.setMetadata(aiDecisionElement.elementTextTrim("metadata"));
 
 		Set<Setting> settings = new HashSet<>();
 
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			aiDecisionElement, "input-variables", "inputVariables", settings);
 
 		String modelName = aiDecisionElement.elementTextTrim("model-name");
@@ -373,9 +327,9 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			settings.add(new Setting("modelProvider", modelProvider));
 		}
 
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			aiDecisionElement, "output-variables", "outputVariables", settings);
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			aiDecisionElement, "parameters", "parameters", settings);
 
 		settings.add(
@@ -387,7 +341,8 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			settings.add(new Setting("rag", rag));
 		}
 
-		_addJSONArraySetting(aiDecisionElement, "tools", "tools", settings);
+		NodeParserUtil.addJSONArraySetting(
+			aiDecisionElement, "tools", "tools", settings);
 
 		settings.add(
 			new Setting(
@@ -407,7 +362,7 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			aiHubAgentElement.elementTextTrim("name"));
 
 		aiHubAgent.setLabelMap(
-			_parseLabels(aiHubAgentElement.element("labels")));
+			NodeParserUtil.parseLabels(aiHubAgentElement.element("labels")));
 		aiHubAgent.setMetadata(aiHubAgentElement.elementTextTrim("metadata"));
 
 		Set<Setting> settings = new HashSet<>();
@@ -423,9 +378,9 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 					agentDefinitionExternalReferenceCode));
 		}
 
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			aiHubAgentElement, "input-variables", "inputVariables", settings);
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			aiHubAgentElement, "output-variables", "outputVariables", settings);
 
 		String timeout = aiHubAgentElement.elementTextTrim("timeout");
@@ -439,68 +394,6 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 		return aiHubAgent;
 	}
 
-	private void _parseActionElements(
-			List<Element> actionElements, ActionAware actionAware)
-		throws Exception {
-
-		if (actionElements.isEmpty()) {
-			return;
-		}
-
-		Set<Action> actions = new HashSet<>();
-
-		for (Element actionElement : actionElements) {
-			String name = actionElement.elementTextTrim("name");
-			String description = StringUtil.trim(
-				actionElement.elementText("description"));
-			String executionType = actionElement.elementTextTrim(
-				"execution-type");
-			int priority = GetterUtil.getInteger(
-				actionElement.elementTextTrim("priority"));
-
-			if (actionElement.element("script") != null) {
-				String script = StringUtil.trim(
-					actionElement.elementText("script"));
-				String scriptLanguage = actionElement.elementTextTrim(
-					"script-language");
-				String scriptRequiredContexts = actionElement.elementTextTrim(
-					"script-required-contexts");
-
-				actions.add(
-					new ScriptAction(
-						name, description, executionType, script,
-						scriptLanguage, scriptRequiredContexts, priority));
-			}
-			else if (actionElement.element("status") != null) {
-				actions.add(
-					new UpdateStatusAction(
-						name, description, executionType,
-						GetterUtil.getInteger(
-							actionElement.elementText("status")),
-						priority));
-			}
-		}
-
-		actionAware.setActions(actions);
-	}
-
-	private void _parseActionsElement(Element actionsElement, Node node)
-		throws Exception {
-
-		if (actionsElement == null) {
-			return;
-		}
-
-		List<Element> actionElements = actionsElement.elements("action");
-
-		_parseActionElements(actionElements, node);
-
-		List<Element> notificationElements = actionsElement.elements(
-			"notification");
-
-		_parseNotificationElements(notificationElements, node);
-	}
-
 	private AskAHuman _parseAskAHuman(Element askAHumanElement)
 		throws Exception {
 
@@ -508,14 +401,15 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			StringUtil.trim(askAHumanElement.elementText("description")),
 			askAHumanElement.elementTextTrim("name"));
 
-		askAHuman.setLabelMap(_parseLabels(askAHumanElement.element("labels")));
+		askAHuman.setLabelMap(
+			NodeParserUtil.parseLabels(askAHumanElement.element("labels")));
 		askAHuman.setMetadata(askAHumanElement.elementTextTrim("metadata"));
 
 		Set<Setting> settings = new HashSet<>();
 
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			askAHumanElement, "input-variables", "inputVariables", settings);
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			askAHumanElement, "output-variables", "outputVariables", settings);
 
 		String question = _normalizeJSONObjectJSON(
@@ -528,113 +422,6 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 		askAHuman.setSettings(settings);
 
 		return askAHuman;
-	}
-
-	private Set<Assignment> _parseAssignments(Element assignmentsElement)
-		throws Exception {
-
-		if (assignmentsElement == null) {
-			return Collections.emptySet();
-		}
-
-		Set<Assignment> assignments = new HashSet<>();
-
-		Element resourceActionsElement = assignmentsElement.element(
-			"resource-actions");
-
-		if (resourceActionsElement != null) {
-			List<Element> resourceActionElements =
-				resourceActionsElement.elements("resource-action");
-
-			for (Element resourceActionElement : resourceActionElements) {
-				String actionId = resourceActionElement.getTextTrim();
-
-				if (Validator.isNull(actionId)) {
-					continue;
-				}
-
-				ResourceActionAssignment resourceActionAssignment =
-					new ResourceActionAssignment(actionId);
-
-				assignments.add(resourceActionAssignment);
-			}
-		}
-
-		Element rolesElement = assignmentsElement.element("roles");
-
-		if (rolesElement != null) {
-			List<Element> roleAssignmentElements = rolesElement.elements(
-				"role");
-
-			for (Element roleAssignmentElement : roleAssignmentElements) {
-				String name = roleAssignmentElement.elementTextTrim("name");
-				String roleExternalReferenceCode =
-					roleAssignmentElement.elementTextTrim(
-						"role-external-reference-code");
-				long roleId = GetterUtil.getLong(
-					roleAssignmentElement.elementTextTrim("role-id"));
-				String roleType = GetterUtil.getString(
-					roleAssignmentElement.elementTextTrim("role-type"),
-					RoleConstants.TYPE_REGULAR_LABEL);
-
-				RoleAssignment roleAssignment = null;
-
-				if (Validator.isNotNull(roleExternalReferenceCode)) {
-					roleAssignment = new RoleAssignment(
-						roleExternalReferenceCode, roleId, name,
-						roleAssignmentElement.elementTextTrim("role-type"));
-				}
-				else if (Validator.isNotNull(name)) {
-					roleAssignment = new RoleAssignment(name, roleType);
-
-					roleAssignment.setAutoCreate(
-						GetterUtil.getBoolean(
-							roleAssignmentElement.elementTextTrim(
-								"auto-create"),
-							true));
-				}
-				else {
-					roleAssignment = new RoleAssignment(roleId);
-				}
-
-				assignments.add(roleAssignment);
-			}
-		}
-
-		List<Element> scriptedAssignmentElements = assignmentsElement.elements(
-			"scripted-assignment");
-
-		for (Element scriptedAssignmentElement : scriptedAssignmentElements) {
-			String script = StringUtil.trim(
-				scriptedAssignmentElement.elementText("script"));
-			String scriptLanguage = scriptedAssignmentElement.elementTextTrim(
-				"script-language");
-			String scriptRequiredContexts =
-				scriptedAssignmentElement.elementTextTrim(
-					"script-required-contexts");
-
-			ScriptAssignment scriptAssignment = new ScriptAssignment(
-				script, scriptLanguage, scriptRequiredContexts);
-
-			assignments.add(scriptAssignment);
-		}
-
-		List<Element> userAssignmentElements = assignmentsElement.elements(
-			"user");
-
-		for (Element userAssignmentElement : userAssignmentElements) {
-			UserAssignment userAssignment = new UserAssignment(
-				userAssignmentElement.elementTextTrim(
-					"user-external-reference-code"),
-				GetterUtil.getLong(
-					userAssignmentElement.elementTextTrim("user-id")),
-				userAssignmentElement.elementTextTrim("screen-name"),
-				userAssignmentElement.elementTextTrim("email-address"));
-
-			assignments.add(userAssignment);
-		}
-
-		return assignments;
 	}
 
 	private Condition _parseCondition(Element conditionElement)
@@ -656,28 +443,16 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 
 		Element actionsElement = conditionElement.element("actions");
 
-		_parseActionsElement(actionsElement, condition);
+		NodeParserUtil.parseActionsElement(actionsElement, condition);
 
-		condition.setLabelMap(_parseLabels(conditionElement.element("labels")));
+		condition.setLabelMap(
+			NodeParserUtil.parseLabels(conditionElement.element("labels")));
 
 		Element timersElement = conditionElement.element("timers");
 
-		_parseTimerElements(timersElement, condition);
+		NodeParserUtil.parseTimerElements(timersElement, condition);
 
 		return condition;
-	}
-
-	private DelayDuration _parseDelay(Element delayElement) throws Exception {
-		if (delayElement == null) {
-			return null;
-		}
-
-		double duration = GetterUtil.getDouble(
-			delayElement.elementTextTrim("duration"));
-		DurationScale durationScale = DurationScale.parse(
-			delayElement.elementTextTrim("scale"));
-
-		return new DelayDuration(duration, durationScale);
 	}
 
 	private Fork _parseFork(Element forkElement) throws Exception {
@@ -691,13 +466,14 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 
 		Element actionsElement = forkElement.element("actions");
 
-		_parseActionsElement(actionsElement, fork);
+		NodeParserUtil.parseActionsElement(actionsElement, fork);
 
-		fork.setLabelMap(_parseLabels(forkElement.element("labels")));
+		fork.setLabelMap(
+			NodeParserUtil.parseLabels(forkElement.element("labels")));
 
 		Element timersElement = forkElement.element("timers");
 
-		_parseTimerElements(timersElement, fork);
+		NodeParserUtil.parseTimerElements(timersElement, fork);
 
 		return fork;
 	}
@@ -710,7 +486,7 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			httpRequestElement.elementTextTrim("name"));
 
 		httpRequestNode.setLabelMap(
-			_parseLabels(httpRequestElement.element("labels")));
+			NodeParserUtil.parseLabels(httpRequestElement.element("labels")));
 		httpRequestNode.setMetadata(
 			httpRequestElement.elementTextTrim("metadata"));
 
@@ -722,9 +498,9 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			settings.add(new Setting("httpMethod", httpMethod));
 		}
 
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			httpRequestElement, "input-variables", "inputVariables", settings);
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			httpRequestElement, "output-variables", "outputVariables",
 			settings);
 
@@ -760,13 +536,14 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 
 		Element actionsElement = joinElement.element("actions");
 
-		_parseActionsElement(actionsElement, join);
+		NodeParserUtil.parseActionsElement(actionsElement, join);
 
-		join.setLabelMap(_parseLabels(joinElement.element("labels")));
+		join.setLabelMap(
+			NodeParserUtil.parseLabels(joinElement.element("labels")));
 
 		Element timersElement = joinElement.element("timers");
 
-		_parseTimerElements(timersElement, join);
+		NodeParserUtil.parseTimerElements(timersElement, join);
 
 		return join;
 	}
@@ -782,13 +559,14 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 
 		Element actionsElement = joinXorElement.element("actions");
 
-		_parseActionsElement(actionsElement, joinXor);
+		NodeParserUtil.parseActionsElement(actionsElement, joinXor);
 
-		joinXor.setLabelMap(_parseLabels(joinXorElement.element("labels")));
+		joinXor.setLabelMap(
+			NodeParserUtil.parseLabels(joinXorElement.element("labels")));
 
 		Element timersElement = joinXorElement.element("timers");
 
-		_parseTimerElements(timersElement, joinXor);
+		NodeParserUtil.parseTimerElements(timersElement, joinXor);
 
 		return joinXor;
 	}
@@ -798,13 +576,14 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			StringUtil.trim(llmElement.elementText("description")),
 			llmElement.elementTextTrim("name"));
 
-		llm.setLabelMap(_parseLabels(llmElement.element("labels")));
+		llm.setLabelMap(
+			NodeParserUtil.parseLabels(llmElement.element("labels")));
 
 		llm.setMetadata(llmElement.elementTextTrim("metadata"));
 
 		Set<Setting> settings = new HashSet<>();
 
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			llmElement, "input-variables", "inputVariables", settings);
 
 		String modelLocation = llmElement.elementTextTrim("model-location");
@@ -825,9 +604,10 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			settings.add(new Setting("modelProvider", modelProvider));
 		}
 
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			llmElement, "output-variables", "outputVariables", settings);
-		_addJSONArraySetting(llmElement, "parameters", "parameters", settings);
+		NodeParserUtil.addJSONArraySetting(
+			llmElement, "parameters", "parameters", settings);
 
 		settings.add(
 			new Setting("prompt", llmElement.elementTextTrim("prompt")));
@@ -838,7 +618,8 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			settings.add(new Setting("rag", rag));
 		}
 
-		_addJSONArraySetting(llmElement, "tools", "tools", settings);
+		NodeParserUtil.addJSONArraySetting(
+			llmElement, "tools", "tools", settings);
 
 		settings.add(
 			new Setting(
@@ -849,191 +630,6 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 		return llm;
 	}
 
-	private Map<Locale, String> _parseLabels(Element labelsElement) {
-		if (labelsElement == null) {
-			return Collections.emptyMap();
-		}
-
-		Map<Locale, String> labelMap = new HashMap<>();
-
-		for (Element labelElement : labelsElement.elements()) {
-			labelMap.put(
-				LocaleUtil.fromLanguageId(
-					labelElement.attributeValue("language-id")),
-				labelElement.getTextTrim());
-		}
-
-		return labelMap;
-	}
-
-	private void _parseNotificationElements(
-			List<Element> notificationElements,
-			NotificationAware notificationAware)
-		throws Exception {
-
-		if (notificationElements.isEmpty()) {
-			return;
-		}
-
-		Set<Notification> notifications = new HashSet<>();
-
-		for (Element notificationElement : notificationElements) {
-			String name = notificationElement.elementTextTrim("name");
-			String description = StringUtil.trim(
-				notificationElement.elementText("description"));
-			String executionType = notificationElement.elementTextTrim(
-				"execution-type");
-			String template = StringUtil.trim(
-				notificationElement.elementText("template"));
-			String templateLanguage = notificationElement.elementTextTrim(
-				"template-language");
-
-			Notification notification = new Notification(
-				name, description, executionType, template, templateLanguage);
-
-			List<Element> notificationTypeElements =
-				notificationElement.elements("notification-type");
-
-			for (Element notificationTypeElement : notificationTypeElements) {
-				notification.addNotificationType(
-					notificationTypeElement.getTextTrim());
-			}
-
-			List<Element> recipientsElements = notificationElement.elements(
-				"recipients");
-
-			for (Element recipientsElement : recipientsElements) {
-				_parseRecipients(
-					recipientsElement, notification,
-					NotificationReceptionType.parse(
-						recipientsElement.attributeValue("receptionType")));
-			}
-
-			notifications.add(notification);
-		}
-
-		notificationAware.setNotifications(notifications);
-	}
-
-	private void _parseRecipients(
-			Element recipientsElement, Notification notification,
-			NotificationReceptionType notificationReceptionType)
-		throws Exception {
-
-		if (recipientsElement == null) {
-			return;
-		}
-
-		List<Element> addressRecipientElements = recipientsElement.elements(
-			"address");
-
-		for (Element addressRecipientElement : addressRecipientElements) {
-			AddressRecipient addressRecipient = new AddressRecipient(
-				addressRecipientElement.getTextTrim());
-
-			addressRecipient.setNotificationReceptionType(
-				notificationReceptionType);
-
-			notification.addRecipients(addressRecipient);
-		}
-
-		Element assigneesRecipientElement = recipientsElement.element(
-			"assignees");
-
-		if (assigneesRecipientElement != null) {
-			AssigneesRecipient assigneesRecipient = new AssigneesRecipient();
-
-			assigneesRecipient.setNotificationReceptionType(
-				notificationReceptionType);
-
-			notification.addRecipients(assigneesRecipient);
-		}
-
-		Element rolesElement = recipientsElement.element("roles");
-
-		if (rolesElement != null) {
-			List<Element> roleReceipientElements = rolesElement.elements(
-				"role");
-
-			for (Element roleReceipientElement : roleReceipientElements) {
-				String roleExternalReferenceCode =
-					roleReceipientElement.elementTextTrim(
-						"role-external-reference-code");
-				long roleId = GetterUtil.getLong(
-					roleReceipientElement.elementTextTrim("role-id"));
-				String roleType = GetterUtil.getString(
-					roleReceipientElement.elementTextTrim("role-type"),
-					RoleConstants.TYPE_REGULAR_LABEL);
-
-				RoleRecipient roleRecipient = null;
-
-				if (Validator.isNotNull(roleExternalReferenceCode)) {
-					roleRecipient = new RoleRecipient(
-						roleExternalReferenceCode, roleId,
-						roleReceipientElement.elementTextTrim("name"),
-						roleReceipientElement.elementTextTrim("role-type"));
-				}
-				else if (roleId > 0) {
-					roleRecipient = new RoleRecipient(roleId, roleType);
-				}
-				else {
-					String name = roleReceipientElement.elementTextTrim("name");
-
-					roleRecipient = new RoleRecipient(name, roleType);
-
-					roleRecipient.setAutoCreate(
-						GetterUtil.getBoolean(
-							roleReceipientElement.elementTextTrim(
-								"auto-create"),
-							true));
-				}
-
-				roleRecipient.setNotificationReceptionType(
-					notificationReceptionType);
-
-				notification.addRecipients(roleRecipient);
-			}
-		}
-
-		List<Element> scriptedRecipientElements = recipientsElement.elements(
-			"scripted-recipient");
-
-		for (Element scriptedRecipientElement : scriptedRecipientElements) {
-			String script = scriptedRecipientElement.elementText("script");
-			String scriptLanguage = scriptedRecipientElement.elementTextTrim(
-				"script-language");
-			String scriptRequiredContexts =
-				scriptedRecipientElement.elementTextTrim(
-					"script-required-contexts");
-
-			ScriptRecipient scriptRecipient = new ScriptRecipient(
-				script, scriptLanguage, scriptRequiredContexts);
-
-			scriptRecipient.setNotificationReceptionType(
-				notificationReceptionType);
-
-			notification.addRecipients(scriptRecipient);
-		}
-
-		List<Element> userRecipientElements = recipientsElement.elements(
-			"user");
-
-		for (Element userRecipientElement : userRecipientElements) {
-			UserRecipient userRecipient = new UserRecipient(
-				userRecipientElement.elementTextTrim(
-					"user-external-reference-code"),
-				GetterUtil.getLong(
-					userRecipientElement.elementTextTrim("user-id")),
-				userRecipientElement.elementTextTrim("screen-name"),
-				userRecipientElement.elementTextTrim("email-address"));
-
-			userRecipient.setNotificationReceptionType(
-				notificationReceptionType);
-
-			notification.addRecipients(userRecipient);
-		}
-	}
-
 	private ServiceNode _parseServiceNode(Element serviceElement)
 		throws Exception {
 
@@ -1041,13 +637,14 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 			StringUtil.trim(serviceElement.elementText("description")),
 			serviceElement.elementTextTrim("name"));
 
-		serviceNode.setLabelMap(_parseLabels(serviceElement.element("labels")));
+		serviceNode.setLabelMap(
+			NodeParserUtil.parseLabels(serviceElement.element("labels")));
 
 		serviceNode.setMetadata(serviceElement.elementTextTrim("metadata"));
 
 		Set<Setting> settings = new HashSet<>();
 
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			serviceElement, "input-variables", "inputVariables", settings);
 
 		settings.add(
@@ -1055,7 +652,7 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 				"javaDelegate",
 				serviceElement.elementTextTrim("java-delegate")));
 
-		_addJSONArraySetting(
+		NodeParserUtil.addJSONArraySetting(
 			serviceElement, "output-variables", "outputVariables", settings);
 
 		serviceNode.setSettings(settings);
@@ -1076,13 +673,14 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 
 		Element actionsElement = stateElement.element("actions");
 
-		_parseActionsElement(actionsElement, state);
+		NodeParserUtil.parseActionsElement(actionsElement, state);
 
-		state.setLabelMap(_parseLabels(stateElement.element("labels")));
+		state.setLabelMap(
+			NodeParserUtil.parseLabels(stateElement.element("labels")));
 
 		Element timersElement = stateElement.element("timers");
 
-		_parseTimerElements(timersElement, state);
+		NodeParserUtil.parseTimerElements(timersElement, state);
 
 		return state;
 	}
@@ -1098,15 +696,17 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 
 		Element actionsElement = taskElement.element("actions");
 
-		_parseActionsElement(actionsElement, task);
+		NodeParserUtil.parseActionsElement(actionsElement, task);
 
 		Element assignmentsElement = taskElement.element("assignments");
 
 		if (assignmentsElement != null) {
-			task.setAssignments(_parseAssignments(assignmentsElement));
+			task.setAssignments(
+				NodeParserUtil.parseAssignments(assignmentsElement));
 		}
 
-		task.setLabelMap(_parseLabels(taskElement.element("labels")));
+		task.setLabelMap(
+			NodeParserUtil.parseLabels(taskElement.element("labels")));
 
 		Element formsElement = taskElement.element("task-forms");
 
@@ -1199,86 +799,7 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 		Set<Timer> timers = new HashSet<>();
 
 		for (Element timerElement : taskTimerElements) {
-			Timer timer = _parseTimerElement(timerElement, true);
-
-			timers.add(timer);
-		}
-
-		node.setTimers(timers);
-	}
-
-	private void _parseTimerActions(Element timersElement, Timer timer)
-		throws Exception {
-
-		if (timersElement == null) {
-			return;
-		}
-
-		List<Element> timerActionElements = timersElement.elements(
-			"timer-action");
-
-		_parseActionElements(timerActionElements, timer);
-
-		List<Element> timerNotificationElements = timersElement.elements(
-			"timer-notification");
-
-		_parseNotificationElements(timerNotificationElements, timer);
-
-		Element reassignmentsElement = timersElement.element("reassignments");
-
-		if (reassignmentsElement != null) {
-			Set<Assignment> assignments = _parseAssignments(
-				reassignmentsElement);
-
-			timer.setReassignments(assignments);
-		}
-	}
-
-	private Timer _parseTimerElement(Element timerElement, boolean taskTimer)
-		throws Exception {
-
-		String name = timerElement.elementTextTrim("name");
-		String description = StringUtil.trim(
-			timerElement.elementText("description"));
-		boolean blocking = GetterUtil.getBoolean(
-			timerElement.elementTextTrim("blocking"), !taskTimer);
-
-		Timer timer = new Timer(name, description, blocking);
-
-		Element delayElement = timerElement.element("delay");
-
-		timer.setDelayDuration(_parseDelay(delayElement));
-
-		if (!blocking) {
-			Element recurrenceElement = timerElement.element("recurrence");
-
-			timer.setRecurrence(_parseDelay(recurrenceElement));
-		}
-
-		Element timerActions = timerElement.element("timer-actions");
-
-		_parseTimerActions(timerActions, timer);
-
-		return timer;
-	}
-
-	private void _parseTimerElements(Element timersElement, Node node)
-		throws Exception {
-
-		if (timersElement == null) {
-			return;
-		}
-
-		List<Element> timerElements = timersElement.elements("timer");
-
-		if (timerElements.isEmpty()) {
-			return;
-		}
-
-		Set<Timer> timers = new HashSet<>();
-
-		for (Element timerElement : timerElements) {
-			Timer timer = _parseTimerElement(timerElement, false);
+			Timer timer = NodeParserUtil.parseTimerElement(timerElement, true);
 
 			timers.add(timer);
 		}
@@ -1313,13 +834,15 @@ public class XMLWorkflowModelParser implements WorkflowModelParser {
 				transitionElement.elementTextTrim("default"), true);
 
 			Transition transition = new Transition(
-				defaultValue, _parseLabels(transitionElement.element("labels")),
+				defaultValue,
+				NodeParserUtil.parseLabels(transitionElement.element("labels")),
 				transitionName, sourceNode, targetNode);
 
 			Element timerElement = transitionElement.element("timer");
 
 			if (timerElement != null) {
-				Timer timer = _parseTimerElement(timerElement, false);
+				Timer timer = NodeParserUtil.parseTimerElement(
+					timerElement, false);
 
 				transition.setTimers(timer);
 			}
