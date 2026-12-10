@@ -24,6 +24,9 @@ public interface ScriptLanguage {
 
 	public static final ScriptLanguage JAVA = new ScriptingLanguageImpl("java");
 
+	public static final ScriptLanguage JSONATA = new ScriptingLanguageImpl(
+		"jsonata");
+
 	public static final Pattern functionPattern = Pattern.compile(
 		"^function#[a-z][a-zA-Z0-9]*(-[a-zA-Z0-9]+)*$");
 
@@ -38,6 +41,9 @@ public interface ScriptLanguage {
 		}
 		else if (Objects.equals(JAVA.getValue(), value)) {
 			return JAVA;
+		}
+		else if (Objects.equals(JSONATA.getValue(), value)) {
+			return JSONATA;
 		}
 
 		Matcher matcher = functionPattern.matcher(value);

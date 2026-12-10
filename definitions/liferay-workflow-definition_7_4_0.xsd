@@ -597,7 +597,7 @@
 	</xs:simpleType>
 	<xs:simpleType name="script-language-type">
 		<xs:restriction base="xs:string">
-			<xs:pattern value="(drl|function#[a-z][a-zA-Z0-9]*(-[a-zA-Z0-9]+)*|groovy|java)" />
+			<xs:pattern value="(drl|function#[a-z][a-zA-Z0-9]*(-[a-zA-Z0-9]+)*|groovy|java|jsonata)" />
 		</xs:restriction>
 	</xs:simpleType>
 	<xs:simpleType name="task-execution-type">
