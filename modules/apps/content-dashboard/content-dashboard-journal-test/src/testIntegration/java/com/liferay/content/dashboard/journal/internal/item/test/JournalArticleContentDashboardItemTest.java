@@ -32,7 +32,6 @@ import com.liferay.journal.constants.JournalFolderConstants;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
-import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
 import com.liferay.layout.page.template.test.util.DisplayPageTemplateTestUtil;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -265,10 +264,10 @@ public class JournalArticleContentDashboardItemTest {
 		List<Locale> availableLocales =
 			contentDashboardItem.getAvailableLocales();
 
-		Assert.assertEquals(
-			availableLocales.toString(), 2, availableLocales.size());
 		Assert.assertTrue(availableLocales.contains(LocaleUtil.SPAIN));
 		Assert.assertTrue(availableLocales.contains(LocaleUtil.US));
+		Assert.assertEquals(
+			availableLocales.toString(), 2, availableLocales.size());
 	}
 
 	@Test
@@ -1193,10 +1192,6 @@ public class JournalArticleContentDashboardItemTest {
 
 	@Inject
 	private Language _language;
-
-	@Inject
-	private LayoutPageTemplateEntryLocalService
-		_layoutPageTemplateEntryLocalService;
 
 	@Inject
 	private LayoutSetLocalService _layoutSetLocalService;

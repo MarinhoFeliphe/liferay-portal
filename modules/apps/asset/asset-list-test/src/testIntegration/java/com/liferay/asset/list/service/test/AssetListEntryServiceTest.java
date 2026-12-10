@@ -614,8 +614,7 @@ public class AssetListEntryServiceTest {
 			_group.getGroupId(), QueryUtil.ALL_POS, QueryUtil.ALL_POS,
 			orderByComparator);
 
-		AssetListEntry lastAssetListEntry = assetListEntries.get(
-			assetListEntries.size() - 1);
+		AssetListEntry lastAssetListEntry = assetListEntries.getLast();
 
 		Assert.assertEquals(lastAssetListEntry, assetListEntry);
 	}
@@ -659,8 +658,7 @@ public class AssetListEntryServiceTest {
 			_group.getGroupId(), QueryUtil.ALL_POS, QueryUtil.ALL_POS,
 			orderByComparator);
 
-		AssetListEntry lastAssetListEntry = assetListEntries.get(
-			assetListEntries.size() - 1);
+		AssetListEntry lastAssetListEntry = assetListEntries.getLast();
 
 		Assert.assertEquals(lastAssetListEntry, assetListEntry);
 	}
@@ -891,7 +889,7 @@ public class AssetListEntryServiceTest {
 		}
 	)
 	@Test
-	public void testUpdateAssetListEntryTypeSettingsWithAudienceEntryERCAndSegmentsEntryVariation()
+	public void testUpdateAssetListEntryTypeSettingsWithAudienceEntryERCAndAssetListEntrySegmentsEntryRel()
 		throws PortalException {
 
 		String journalArticleTypeSettings = _getTypeSettings(
@@ -999,7 +997,7 @@ public class AssetListEntryServiceTest {
 
 	@FeatureFlag(enable = false, value = "LPD-109242")
 	@Test
-	public void testUpdateAssetListEntryWithSegmentsEntryIdAndAudienceEntryVariation()
+	public void testUpdateAssetListEntryWithSegmentsEntryIdAndAssetListEntryAudienceEntryRel()
 		throws PortalException {
 
 		String journalArticleTypeSettings = _getTypeSettings(

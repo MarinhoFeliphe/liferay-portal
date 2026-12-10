@@ -229,8 +229,12 @@ public class DBCopyTablesProcessTest {
 		}
 		else if ((dbType == DBType.MARIADB) || (dbType == DBType.MYSQL)) {
 			_sourceDB.runSQL(
-				"create fulltext index IX_TEST7 on TestTable (charColumn, " +
-					"longColumn)");
+				new String[] {
+					"create fulltext index IX_TEST7 on TestTable " +
+						"(charColumn, longColumn)",
+					"create unique index IX_TEST8 on TestTable " +
+						"(charColumn(10), textColumn)"
+				});
 
 			if (dbType == DBType.MYSQL) {
 				_sourceDB.runSQL(
@@ -249,13 +253,23 @@ public class DBCopyTablesProcessTest {
 				"custom index testtable.ix_test7: source fulltext, was " +
 					"created as btree on (\"charcolumn\", " +
 						"left(\"longcolumn\", 676))");
+			expectedCustomIndexInfos.add(
+				"custom index testtable.ix_test8: source prefix, was created " +
+					"as unique btree on (\"charcolumn\", \"textcolumn\")");
 			expectedIndexDefinitions.add(
 				"CREATE INDEX ix_test7 ON testtable USING btree (charcolumn, " +
 					"\"left\"((longcolumn)::text, 676))");
+			expectedIndexDefinitions.add(
+				"CREATE UNIQUE INDEX ix_test8 ON testtable USING btree " +
+					"(charcolumn, textcolumn)");
 			expectedMessages.add(
 				"created fulltext index ix_test7 on table testtable in the " +
 					"default schema as a btree index on (\"charcolumn\", " +
 						"left(\"longcolumn\", 676))");
+			expectedMessages.add(
+				"created prefix index ix_test8 on table testtable in the " +
+					"default schema as a unique btree index on " +
+						"(\"charcolumn\", \"textcolumn\")");
 		}
 		else if (dbType == DBType.ORACLE) {
 			_sourceDB.runSQL(
@@ -559,26 +573,43 @@ public class DBCopyTablesProcessTest {
 
 		tearDown();
 
-		_sourceDB.runSQL("create table TestTable (testColumn VARCHAR(75))");
-
-		dbCopyTablesProcess = _runDBCopyTablesProcess();
-
+		String columnDefault = "user";
+		String columnDefaultSQL = "USER";
 		DBType dbType = _sourceDB.getDBType();
 		String typeName = "varchar";
 
-		if (dbType == DBType.ORACLE) {
+		if ((dbType == DBType.MARIADB) || (dbType == DBType.MYSQL)) {
+			columnDefault = "user()";
+			columnDefaultSQL = "(user())";
+		}
+		else if (dbType == DBType.ORACLE) {
 			typeName = "varchar2";
 		}
 		else if (dbType == DBType.SQLSERVER) {
+			columnDefault = "(user_name())";
 			typeName = "nvarchar";
 		}
+
+		_sourceDB.runSQL(
+			StringBundler.concat(
+				"create table TestTable (testColumn VARCHAR(75), ",
+				"defaultColumn VARCHAR(128) default ", columnDefaultSQL, ")"));
+
+		dbCopyTablesProcess = _runDBCopyTablesProcess();
 
 		Assert.assertEquals(
 			Arrays.asList(
 				"custom tables: " + tableName,
 				StringBundler.concat(
 					"custom column ", tableName, ".testcolumn: source ",
-					typeName, ", created as varchar(75)")),
+					typeName, ", created as varchar(75)"),
+				StringBundler.concat(
+					"custom column ", tableName, ".defaultcolumn: source ",
+					typeName, ", created as varchar(128)"),
+				StringBundler.concat(
+					"custom column ", tableName, ".defaultcolumn: default ",
+					columnDefault, " was not migrated because it has no ",
+					"postgresql equivalent")),
 			ListUtil.toList(
 				dbCopyTablesProcess.getCustomTableAndColumnInfos(),
 				StringUtil::toLowerCase));
@@ -991,6 +1022,29 @@ public class DBCopyTablesProcessTest {
 			() -> RandomTestUtil.randomString(10));
 	}
 
+	private void _assertColumnDefault(
+			String columnName, String expectedColumnDefault)
+		throws Exception {
+
+		try (Connection connection = _targetDataSource.getConnection();
+
+			PreparedStatement preparedStatement = connection.prepareStatement(
+				"select column_default from information_schema.columns where " +
+					"table_schema = current_schema() and table_name = ? and " +
+						"column_name = ?")) {
+
+			preparedStatement.setString(1, _targetTableName);
+			preparedStatement.setString(2, StringUtil.toLowerCase(columnName));
+
+			try (ResultSet resultSet = preparedStatement.executeQuery()) {
+				Assert.assertTrue(resultSet.next());
+				Assert.assertEquals(
+					expectedColumnDefault,
+					resultSet.getString("column_default"));
+			}
+		}
+	}
+
 	private void _assertColumnType(String columnName, String expectedColumnType)
 		throws Exception {
 
@@ -1187,9 +1241,13 @@ public class DBCopyTablesProcessTest {
 	}
 
 	private void _testRunWithCustomColumns() throws Exception {
+		int longColumnDefaultValue = RandomTestUtil.randomInt();
+
 		_createTable(
-			"create table TestTable (id INTEGER, charColumn CHAR(10), " +
-				"longColumn LONG, testColumn VARCHAR(75))",
+			StringBundler.concat(
+				"create table TestTable (id INTEGER, charColumn CHAR(10), ",
+				"longColumn LONG default ", longColumnDefaultValue,
+				", testColumn VARCHAR(75))"),
 			"create table TestTable (id INTEGER, testColumn VARCHAR(75))");
 
 		_insertValues(RandomTestUtil.randomStrings(_TABLE_SIZE));
@@ -1205,6 +1263,8 @@ public class DBCopyTablesProcessTest {
 		_runDBCopyTablesProcess();
 
 		_assertColumnType("charColumn", "character varying(10)");
+		_assertColumnDefault(
+			"longColumn", String.valueOf(longColumnDefaultValue));
 
 		if (_sourceDB.getDBType() == DBType.ORACLE) {
 			_assertColumnType("longColumn", "numeric(30,0)");
@@ -1250,9 +1310,32 @@ public class DBCopyTablesProcessTest {
 	}
 
 	private void _testRunWithCustomTables() throws Exception {
+		String dateColumnSQL = "DATE default CURRENT_TIMESTAMP";
+		DBType dbType = _sourceDB.getDBType();
+		String identityColumnSQL = "LONG not null primary key IDENTITY";
+		String uuidColumnSQL = "VARCHAR(36)";
+
+		if ((dbType == DBType.MARIADB) || (dbType == DBType.MYSQL)) {
+			dateColumnSQL = "datetime(6) default current_timestamp(6)";
+			uuidColumnSQL = "VARCHAR(36) default (uuid())";
+		}
+		else if (dbType == DBType.ORACLE) {
+			identityColumnSQL = "LONG generated by default as identity";
+		}
+		else if (dbType == DBType.SQLSERVER) {
+			uuidColumnSQL = "VARCHAR(36) default newid()";
+		}
+
+		String quotedDefaultColumnValue = RandomTestUtil.randomString() + "''s";
+
 		_sourceDB.runSQL(
-			"create table TestTable (id INTEGER, charColumn CHAR(10), " +
-				"testColumn VARCHAR(75) not null)");
+			StringBundler.concat(
+				"create table TestTable (id INTEGER, booleanColumn BOOLEAN ",
+				"default TRUE, charColumn CHAR(10), dateColumn ", dateColumnSQL,
+				", defaultColumn VARCHAR(75) default '",
+				quotedDefaultColumnValue, "', identityColumn ",
+				identityColumnSQL, ", testColumn VARCHAR(75) not null, ",
+				"uuidColumn ", uuidColumnSQL, ")"));
 
 		String[] values = RandomTestUtil.randomStrings(_TABLE_SIZE);
 
@@ -1260,15 +1343,35 @@ public class DBCopyTablesProcessTest {
 
 		_runDBCopyTablesProcess();
 
+		if (dbType == DBType.SQLSERVER) {
+			_assertColumnDefault("booleanColumn", "true");
+		}
+		else {
+			_assertColumnDefault("booleanColumn", "1");
+		}
+
+		_assertColumnDefault("dateColumn", "CURRENT_TIMESTAMP");
+		_assertColumnDefault(
+			"defaultColumn",
+			"'" + quotedDefaultColumnValue + "'::character varying");
+
+		if ((dbType == DBType.DB2) || (dbType == DBType.ORACLE)) {
+			_assertColumnDefault("uuidColumn", null);
+		}
+		else {
+			_assertColumnDefault("uuidColumn", "gen_random_uuid()");
+		}
+
 		_assertColumnType("charColumn", "character varying(10)");
 
-		if (_sourceDB.getDBType() == DBType.ORACLE) {
+		if (dbType == DBType.ORACLE) {
 			_assertColumnType("id", "numeric(30,0)");
 		}
 		else {
 			_assertColumnType("id", "integer");
 		}
 
+		_assertColumnType("identityColumn", "bigint not null");
 		_assertColumnType("testColumn", "character varying(75) not null");
 
 		try (Connection connection = _targetDataSource.getConnection();
@@ -1288,7 +1391,11 @@ public class DBCopyTablesProcessTest {
 			}
 
 			Assert.assertEquals(
-				Arrays.asList("id", "charcolumn", "testcolumn"), columnNames);
+				Arrays.asList(
+					"id", "booleancolumn", "charcolumn", "datecolumn",
+					"defaultcolumn", "identitycolumn", "testcolumn",
+					"uuidcolumn"),
+				columnNames);
 		}
 
 		_assertValues(
@@ -1296,6 +1403,34 @@ public class DBCopyTablesProcessTest {
 			Function.identity());
 		_assertValues(
 			"testColumn", Function.identity(), values, Function.identity());
+
+		try (Connection connection = _targetDataSource.getConnection()) {
+			_targetDB.runSQL(
+				connection,
+				StringBundler.concat(
+					"insert into ", _targetTableName, " (id, testColumn) ",
+					"values (", _TABLE_SIZE + 1, ", '",
+					RandomTestUtil.randomString(), "')"));
+		}
+
+		try (Connection connection = _targetDataSource.getConnection();
+
+			PreparedStatement preparedStatement = connection.prepareStatement(
+				StringBundler.concat(
+					"select identityColumn, (select max(identityColumn) from ",
+					_targetTableName, " where id <= ?) as maxIdentityColumn ",
+					"from ", _targetTableName, " where id = ?"))) {
+
+			preparedStatement.setInt(1, _TABLE_SIZE);
+			preparedStatement.setInt(2, _TABLE_SIZE + 1);
+
+			try (ResultSet resultSet = preparedStatement.executeQuery()) {
+				Assert.assertTrue(resultSet.next());
+				Assert.assertEquals(
+					resultSet.getLong("maxIdentityColumn") + 1,
+					resultSet.getLong("identityColumn"));
+			}
+		}
 	}
 
 	private static final int _TABLE_SIZE = 5000;

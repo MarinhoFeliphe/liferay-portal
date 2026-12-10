@@ -5,7 +5,7 @@
 
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {fetch} from 'frontend-js-web';
+import {fetch, sub} from 'frontend-js-web';
 import React from 'react';
 
 import '@testing-library/jest-dom';
@@ -15,13 +15,17 @@ import AudienceVariationsNav from '../../../../src/main/resources/META-INF/resou
 jest.mock('frontend-js-web', () => ({
 	...jest.requireActual('frontend-js-web'),
 	fetch: jest.fn(),
+	sub: jest.fn((str) => str),
 }));
 
 const DEFAULT_PROPS = {
-	addVariationURL: 'addVariationURL',
+	addAssetListEntryAudienceEntryRelURL:
+		'addAssetListEntryAudienceEntryRelURL',
 	assetListEntryId: 1,
 	assetListEntryValid: true,
 	audiences: [{label: 'Audience 1', value: 'audience-1'}],
+	copyAssetListEntrySegmentsEntryRelURL:
+		'copyAssetListEntrySegmentsEntryRelURL',
 	createAudienceURL: 'createAudienceURL',
 	defaultVariation: {
 		active: true,
@@ -32,8 +36,8 @@ const DEFAULT_PROPS = {
 	deprecatedVariations: [],
 	getAvailableAudiencesURL: 'getAvailableAudiencesURL',
 	portletNamespace: '_portletNamespace_',
-	updateVariationURL: 'updateVariationURL',
-	updateVariationsPriorityURL: 'updateVariationsPriorityURL',
+	updateAssetListEntryAudienceEntryRelPrioritiesURL:
+		'updateAssetListEntryAudienceEntryRelPrioritiesURL',
 	variations: [],
 };
 
@@ -232,7 +236,10 @@ describe('AudienceVariationsNav', () => {
 
 		const form = replaceSegmentButton.closest('form');
 
-		expect(form).toHaveAttribute('action', 'updateVariationURL');
+		expect(form).toHaveAttribute(
+			'action',
+			'copyAssetListEntrySegmentsEntryRelURL'
+		);
 		expect(form).toHaveFormValues({
 			_portletNamespace_audienceEntryERC: 'audience-1',
 			_portletNamespace_segmentsEntryId: '1',
@@ -369,5 +376,40 @@ describe('AudienceVariationsNav', () => {
 		});
 
 		expect(fetch).toHaveBeenCalledTimes(2);
+	});
+
+	it('shows the escaped variation name in the toast after reordering', async () => {
+		fetch.mockResolvedValue({
+			...mockAvailableAudiences(DEFAULT_PROPS.audiences),
+			ok: true,
+			status: 200,
+		});
+
+		await renderAudienceVariationsNav({
+			variations: [
+				{
+					active: true,
+					editAssetListEntryURL: 'editAssetListEntryURL1',
+					id: 'audience-1',
+					name: 'Audience 1',
+				},
+				{
+					active: false,
+					editAssetListEntryURL: 'editAssetListEntryURL2',
+					id: 'audience-2',
+					name: '<b>Audience 2</b>',
+				},
+			],
+		});
+
+		await act(async () => {
+			fireEvent.click(screen.getAllByText('prioritize')[1]);
+		});
+
+		expect(sub).toHaveBeenCalledWith(
+			'variation-x-moved-to-position-x',
+			'&lt;b&gt;Audience 2&lt;&#047;b&gt;',
+			1
+		);
 	});
 });

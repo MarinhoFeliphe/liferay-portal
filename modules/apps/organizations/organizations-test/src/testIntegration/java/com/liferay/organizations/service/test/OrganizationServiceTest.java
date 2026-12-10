@@ -319,8 +319,7 @@ public class OrganizationServiceTest {
 			_organizationService.getGtOrganizations(
 				0, TestPropsValues.getCompanyId(), parentOrganizationId, size);
 
-		Organization lastOrganization = organizations.get(
-			organizations.size() - 1);
+		Organization lastOrganization = organizations.getLast();
 
 		Assert.assertEquals(
 			organizations.toString(), size, organizations.size());
@@ -635,12 +634,12 @@ public class OrganizationServiceTest {
 				TestPropsValues.getCompanyId(), parentOrganizationId,
 				nameSearch, QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			actualOrganizations.toString(), expectedOrganizations.size(),
-			actualOrganizations.size());
 		Assert.assertTrue(
 			actualOrganizations.toString(),
 			actualOrganizations.containsAll(expectedOrganizations));
+		Assert.assertEquals(
+			actualOrganizations.toString(), expectedOrganizations.size(),
+			actualOrganizations.size());
 
 		Assert.assertEquals(
 			expectedOrganizations.size(),

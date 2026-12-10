@@ -92,6 +92,7 @@ import com.liferay.object.field.setting.util.ObjectFieldSettingUtil;
 import com.liferay.object.field.util.ObjectFieldUtil;
 import com.liferay.object.internal.definition.security.permission.resource.util.ObjectDefinitionResourcePermissionUtil;
 import com.liferay.object.internal.entry.util.ObjectEntrySearchUtil;
+import com.liferay.object.internal.field.util.EncryptedObjectFieldUtil;
 import com.liferay.object.internal.filter.parser.CurrentUserObjectFilterParser;
 import com.liferay.object.internal.filter.parser.DateRangeObjectFilterParser;
 import com.liferay.object.internal.filter.parser.EqualityOperatorsObjectFilterParser;
@@ -194,6 +195,7 @@ import com.liferay.portal.kernel.dao.orm.PropertyFactoryUtil;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.dao.orm.Session;
 import com.liferay.portal.kernel.encryptor.Encryptor;
+import com.liferay.portal.kernel.encryptor.EncryptorException;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
@@ -3989,8 +3991,7 @@ public class ObjectEntryLocalServiceImpl
 			}
 		}
 
-		ObjectEntry lastObjectEntry = objectEntries.get(
-			objectEntries.size() - 1);
+		ObjectEntry lastObjectEntry = objectEntries.getLast();
 
 		ReviewCheckpoint nextReviewCheckpoint = new ReviewCheckpoint(
 			lastObjectEntry.getReviewDate(),
@@ -6282,14 +6283,16 @@ public class ObjectEntryLocalServiceImpl
 			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
 				true, objectDefinition, _objectFieldLocalService);
 
-		ObjectEntry objectEntry = fetchObjectEntry(primaryKey);
 		ObjectField objectField = _objectFieldPersistence.fetchByPrimaryKey(
 			objectRelationship.getObjectFieldId2());
 		Column<DynamicObjectDefinitionTable, Long> primaryKeyColumn =
 			dynamicObjectDefinitionTable.getPrimaryKeyColumn();
 
+		ObjectDefinition rootObjectDefinition = _getRootObjectDefinition(
+			primaryKey, objectRelationship);
+
 		DynamicObjectDefinitionTable rootDynamicObjectDefinitionTable =
-			_getRootDynamicObjectDefinitionTable(objectEntry);
+			_getRootDynamicObjectDefinitionTable(rootObjectDefinition);
 
 		return fromStep.from(
 			dynamicObjectDefinitionTable
@@ -6349,21 +6352,10 @@ public class ObjectEntryLocalServiceImpl
 						return null;
 					}
 
-					long rootObjectDefinitionId = 0L;
-
-					if ((objectEntry != null) &&
-						(objectEntry.getRootObjectEntryId() != 0)) {
-
-						ObjectEntry rootObjectEntry = fetchObjectEntry(
-							objectEntry.getRootObjectEntryId());
-
-						rootObjectDefinitionId =
-							rootObjectEntry.getObjectDefinitionId();
-					}
-
 					return _getPermissionWherePredicate(
 						dynamicObjectDefinitionTable, groupId,
-						rootObjectDefinitionId);
+						(rootObjectDefinition == null) ? 0 :
+							rootObjectDefinition.getObjectDefinitionId());
 				}
 			).and(
 				Predicate.withParentheses(
@@ -6464,23 +6456,12 @@ public class ObjectEntryLocalServiceImpl
 	}
 
 	private DynamicObjectDefinitionTable _getRootDynamicObjectDefinitionTable(
-			ObjectEntry objectEntry)
+			ObjectDefinition rootObjectDefinition)
 		throws PortalException {
 
-		if ((objectEntry == null) ||
-			(objectEntry.getRootObjectEntryId() == 0)) {
+		if ((rootObjectDefinition == null) ||
+			!rootObjectDefinition.isAccountEntryRestricted()) {
 
-			return null;
-		}
-
-		ObjectEntry rootObjectEntry = getObjectEntry(
-			objectEntry.getRootObjectEntryId());
-
-		ObjectDefinition rootObjectDefinition =
-			_objectDefinitionPersistence.findByPrimaryKey(
-				rootObjectEntry.getObjectDefinitionId());
-
-		if (!rootObjectDefinition.isAccountEntryRestricted()) {
 			return null;
 		}
 
@@ -6498,6 +6479,29 @@ public class ObjectEntryLocalServiceImpl
 
 		return DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
 			true, rootObjectDefinition, _objectFieldLocalService);
+	}
+
+	private ObjectDefinition _getRootObjectDefinition(
+			long objectEntryId, ObjectRelationship objectRelationship)
+		throws PortalException {
+
+		if (!objectRelationship.isEdge()) {
+			return null;
+		}
+
+		ObjectEntry objectEntry = fetchObjectEntry(objectEntryId);
+
+		if ((objectEntry == null) ||
+			(objectEntry.getRootObjectEntryId() == 0)) {
+
+			return null;
+		}
+
+		ObjectEntry rootObjectEntry = getObjectEntry(
+			objectEntry.getRootObjectEntryId());
+
+		return _objectDefinitionPersistence.findByPrimaryKey(
+			rootObjectEntry.getObjectDefinitionId());
 	}
 
 	private ObjectDefinition _getRootObjectDefinition(
@@ -6883,7 +6887,24 @@ public class ObjectEntryLocalServiceImpl
 						ObjectFieldConstants.BUSINESS_TYPE_ENCRYPTED)) {
 
 					try {
-						object = _encryptor.decrypt(_getKey(), (String)object);
+						object = EncryptedObjectFieldUtil.decrypt(
+							_encryptor, _getKey(), (String)object);
+					}
+					catch (EncryptorException encryptorException) {
+						if (!EncryptedObjectFieldUtil.isAESKey(_getKey())) {
+							throw new PortalException(encryptorException);
+						}
+
+						if (_log.isWarnEnabled()) {
+							_log.warn(
+								StringBundler.concat(
+									"Unable to decrypt object field \"",
+									objectField.getName(),
+									"\" of object entry ", objects[0]),
+								encryptorException);
+						}
+
+						object = null;
 					}
 					catch (IllegalArgumentException illegalArgumentException) {
 						throw new IllegalArgumentException(
@@ -8010,7 +8031,8 @@ public class ObjectEntryLocalServiceImpl
 			_setColumn(
 				columnNames, index, insertedValues, preparedStatement,
 				column.getSQLType(),
-				_encryptor.encrypt(_getKey(), valueString));
+				EncryptedObjectFieldUtil.encrypt(
+					_encryptor, _getKey(), valueString));
 
 			_putInsertedValue(
 				insertedValues, columnNames.get(index - 1), valueString);

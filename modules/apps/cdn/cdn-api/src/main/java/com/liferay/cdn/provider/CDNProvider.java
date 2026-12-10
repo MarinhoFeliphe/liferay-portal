@@ -5,7 +5,7 @@
 
 package com.liferay.cdn.provider;
 
-import com.liferay.cdn.configuration.CDNConfiguration;
+import com.liferay.petra.string.StringPool;
 
 import java.util.Collection;
 import java.util.Locale;
@@ -15,26 +15,34 @@ import java.util.Locale;
  */
 public interface CDNProvider {
 
-	public String getCDNCacheControlHeaderName();
+	public default String getCDNCacheControlHeaderName() {
+		return "CDN-Cache-Control";
+	}
 
-	public int getCacheTagHeaderMaxBytes();
+	public default int getCacheTagHeaderMaxBytes() {
+		return 16 * 1024;
+	}
 
-	public String getCacheTagHeaderName();
+	public default String getCacheTagHeaderName() {
+		return "Cache-Tag";
+	}
 
-	public String getCacheTagHeaderSeparator();
+	public default String getCacheTagHeaderSeparator() {
+		return StringPool.COMMA;
+	}
 
 	public String getKey();
 
-	public int getMaxCacheTagsPerRequest();
+	public default int getMaxCacheTagsPerRequest() {
+		return 256;
+	}
 
 	public String getName(Locale locale);
 
-	public int purgeAll(CDNConfiguration cdnConfiguration, String credential)
-		throws Exception;
+	public int purgeAll(long companyId) throws Exception;
 
 	public int purgeByCacheTags(
-			Collection<String> cacheTags, CDNConfiguration cdnConfiguration,
-			String credential, boolean softPurge)
+			Collection<String> cacheTags, long companyId, boolean softPurge)
 		throws Exception;
 
 }

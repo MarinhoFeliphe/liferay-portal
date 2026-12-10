@@ -14,9 +14,9 @@ function main {
 
 	local skipped_validations_regex="/workspaces/source-format\.md$"
 
-	if git remote --verbose | grep --extended-regexp "[:/]liferay/liferay-portal-ee(\.git)? " > /dev/null
+	if [[ ${2} == master-private ]]
 	then
-		skipped_validations_regex="/(branch/source-format\.md|portal/[^/]*)$"
+		skipped_validations_regex="/(portal/[^/]*|workspaces/source-format\.md)$"
 	fi
 
 	mkdir -p build/pr-check
@@ -47,12 +47,16 @@ function main {
 					fi
 				done
 			done
-	} | tee build/pr-check/ledger.txt
+	} > build/pr-check/selection.txt
+
+	grep --invert-match "^-- " build/pr-check/selection.txt | sed -e "s#${skill_dir}/validations/##"
+
+	echo "$(grep --count "^-- " build/pr-check/selection.txt) validations were not selected"
 
 	local unknown_preconditions
 
 	unknown_preconditions=$( \
-		awk '/^## / {in_preconditions = ($0 == "## Preconditions")} in_preconditions && /^- /' build/pr-check/ledger.txt | \
+		awk '/^## / {in_preconditions = ($0 == "## Preconditions")} in_preconditions && /^- /' build/pr-check/selection.txt | \
 			sort --unique | \
 			grep --invert-match --line-regexp --regexp="- Portal Classpath" --regexp="- Portal Snapshots" --regexp="- SDK")
 
@@ -91,7 +95,7 @@ function main {
 
 	local project
 
-	if grep --line-regexp -- "- Portal Snapshots" build/pr-check/ledger.txt > /dev/null
+	if grep --line-regexp -- "- Portal Snapshots" build/pr-check/selection.txt > /dev/null
 	then
 		_run "${log_dir}/portal-snapshots.log" ant compile install-portal-snapshots
 
@@ -117,7 +121,7 @@ function main {
 		fi
 	fi
 
-	if grep --line-regexp -- "- Portal Classpath" build/pr-check/ledger.txt > /dev/null
+	if grep --line-regexp -- "- Portal Classpath" build/pr-check/selection.txt > /dev/null
 	then
 		_run "${log_dir}/portal-classpath-additional-jars.log" ant deploy-additional-jars
 
@@ -129,8 +133,13 @@ function main {
 		_run "${log_dir}/portal-classpath-core.log" ./gradlew --parallel --project-dir modules/core deploy
 	fi
 
-	if grep --line-regexp -- "- SDK" build/pr-check/ledger.txt > /dev/null
+	if grep --line-regexp -- "- SDK" build/pr-check/selection.txt > /dev/null
 	then
+		if [ -f build-working-dir.xml ]
+		then
+			_run "${log_dir}/working-dir.log" ant -buildfile build-working-dir.xml
+		fi
+
 		_run "${log_dir}/sdk.log" ant setup-sdk
 	fi
 }
@@ -148,7 +157,7 @@ function _print_validation {
 
 	if [[ -z ${paths} ]]
 	then
-		echo "-- ${3} ${4} (not fired)"
+		echo "-- ${3} ${4} (not selected)"
 
 		return
 	fi

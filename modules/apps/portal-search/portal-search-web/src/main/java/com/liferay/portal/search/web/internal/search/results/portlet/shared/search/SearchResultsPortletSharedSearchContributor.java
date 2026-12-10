@@ -159,7 +159,16 @@ public class SearchResultsPortletSharedSearchContributor
 			searchResultsPortletInstanceConfiguration.
 				limitResultCountAccuracy()) {
 
-			searchRequestBuilder.trackTotalHitsLimit(resultCountAccuracyLimit);
+			searchContext.setAttribute(
+				SearchContextAttributes.
+					ATTRIBUTE_KEY_LIMIT_RESULT_COUNT_ACCURACY,
+				Boolean.TRUE);
+
+			searchRequestBuilder.facetSampleSize(
+				resultCountAccuracyLimit
+			).trackTotalHitsLimit(
+				resultCountAccuracyLimit
+			);
 		}
 
 		int paginationStart = GetterUtil.getInteger(

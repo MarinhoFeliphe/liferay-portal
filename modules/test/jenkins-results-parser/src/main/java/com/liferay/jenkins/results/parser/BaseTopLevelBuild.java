@@ -309,6 +309,15 @@ public abstract class BaseTopLevelBuild
 			return null;
 		}
 
+		if (!JenkinsAPIUtil.isBuildAvailable(controllerBuildURL)) {
+			System.out.println(
+				JenkinsResultsParserUtil.combine(
+					"WARNING: Controller build ", controllerBuildURL,
+					" was discarded"));
+
+			return null;
+		}
+
 		_controllerBuild = BuildFactory.newBuild(controllerBuildURL, null);
 
 		return _controllerBuild;
@@ -981,6 +990,10 @@ public abstract class BaseTopLevelBuild
 					cachedBuildURL,
 					JenkinsResultsParserUtil.getProperty(
 						properties, cachedBuildURL));
+
+				if (downstreamBuild == null) {
+					continue;
+				}
 
 				downstreamBuild.setBuildCached(true);
 
@@ -2616,11 +2629,25 @@ public abstract class BaseTopLevelBuild
 		return totalReinvocationCount;
 	}
 
+	private Build _newCachedDownstreamBuild(String buildURL) {
+		if (!JenkinsAPIUtil.isBuildAvailable(buildURL)) {
+			System.out.println(
+				JenkinsResultsParserUtil.combine(
+					"Unable to use reused build ", buildURL,
+					" because it was discarded and has no cached build ",
+					"report"));
+
+			return null;
+		}
+
+		return BuildFactory.newBuild(buildURL, null, this);
+	}
+
 	private Build _newCachedDownstreamBuild(
 		String buildURL, String s3ObjectPath) {
 
 		if (JenkinsResultsParserUtil.isNullOrEmpty(s3ObjectPath)) {
-			return BuildFactory.newBuild(buildURL, null, this);
+			return _newCachedDownstreamBuild(buildURL);
 		}
 
 		try {
@@ -2628,14 +2655,14 @@ public abstract class BaseTopLevelBuild
 				s3ObjectPath);
 
 			if (JenkinsResultsParserUtil.isNullOrEmpty(buildReportContent)) {
-				return BuildFactory.newBuild(buildURL, null, this);
+				return _newCachedDownstreamBuild(buildURL);
 			}
 
 			Matcher matcher = _buildReportsS3ObjectPathPattern.matcher(
 				s3ObjectPath);
 
 			if (!matcher.matches()) {
-				return BuildFactory.newBuild(buildURL, null, this);
+				return _newCachedDownstreamBuild(buildURL);
 			}
 
 			String batchName = matcher.group("batchName");
@@ -2658,6 +2685,12 @@ public abstract class BaseTopLevelBuild
 				}
 			}
 
+			if (JenkinsResultsParserUtil.isNullOrEmpty(
+					buildReportJSONObject.optString("result"))) {
+
+				return _newCachedDownstreamBuild(buildURL);
+			}
+
 			DownstreamBuildReport cachedDownstreamBuildReport =
 				BuildReportFactory.newDownstreamBuildReport(
 					batchName, buildReportJSONObject, null);
@@ -2675,7 +2708,7 @@ public abstract class BaseTopLevelBuild
 					exception.getMessage()));
 		}
 
-		return BuildFactory.newBuild(buildURL, null, this);
+		return _newCachedDownstreamBuild(buildURL);
 	}
 
 	private static final FailureMessageGenerator[] _FAILURE_MESSAGE_GENERATORS =

@@ -220,7 +220,6 @@ import com.liferay.portal.kernel.test.randomizerbumpers.NumericStringRandomizerB
 import com.liferay.portal.kernel.test.randomizerbumpers.UniqueStringRandomizerBumper;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.CompanyTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
@@ -308,6 +307,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javax.crypto.spec.SecretKeySpec;
 
@@ -345,8 +345,7 @@ public class ObjectEntryLocalServiceTest {
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
 			PermissionCheckerMethodTestRule.INSTANCE,
-			ScriptManagementConfigurationTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+			ScriptManagementConfigurationTestRule.INSTANCE);
 
 	@BeforeClass
 	public static void setUpClass() throws Exception {
@@ -2470,10 +2469,19 @@ public class ObjectEntryLocalServiceTest {
 			try (ResultSet resultSet = preparedStatement.executeQuery()) {
 				resultSet.next();
 
+				String encryptedValue = resultSet.getString(
+					objectField.getDBColumnName());
+
 				Assert.assertEquals(
-					_encryptor.encrypt(
-						new SecretKeySpec(Base64.decode(key), "AES"), "Baker"),
-					resultSet.getString(objectField.getDBColumnName()));
+					"Baker",
+					_encryptor.decryptAuthenticated(
+						new SecretKeySpec(Base64.decode(key), "AES"),
+						StringUtil.removeSubstrings(
+							encryptedValue, "${aesGcm:v1:",
+							StringPool.CLOSE_CURLY_BRACE)));
+				Assert.assertTrue(encryptedValue.startsWith("${aesGcm:v1:"));
+				Assert.assertTrue(
+					encryptedValue.endsWith(StringPool.CLOSE_CURLY_BRACE));
 			}
 		}
 
@@ -3045,6 +3053,15 @@ public class ObjectEntryLocalServiceTest {
 
 		_workflowDefinitionLinkLocalService.deleteWorkflowDefinitionLink(
 			workflowDefinitionLink);
+	}
+
+	@Test
+	public void testAddObjectEntryWithJavaDelegateObjectValidationRule()
+		throws Exception {
+
+		_testAddObjectEntryWithJavaDelegateObjectValidationRule(
+			RandomTestUtil.randomString());
+		_testAddObjectEntryWithJavaDelegateObjectValidationRule(null);
 	}
 
 	@Test
@@ -3903,9 +3920,7 @@ public class ObjectEntryLocalServiceTest {
 
 			_assertObjectValidationRuleResult(
 				objectValidationRule6.getErrorLabel(LocaleUtil.getDefault()),
-				null,
-				objectValidationRuleResults.get(
-					objectValidationRuleResults.size() - 1));
+				null, objectValidationRuleResults.getLast());
 		}
 
 		_objectValidationRuleLocalService.deleteObjectValidationRule(
@@ -7635,6 +7650,98 @@ public class ObjectEntryLocalServiceTest {
 			_objectDefinitionLocalService.deleteObjectDefinition(
 				objectDefinition);
 		}
+	}
+
+	@Test
+	public void testGetValuesWithEncryptedObjectField() throws Exception {
+		String key = EncryptedObjectFieldTestUtil.generateKey("AES");
+
+		EncryptedObjectFieldTestUtil.withEncryptedObjectFieldProperties(
+			"AES", true, key,
+			() -> {
+				ObjectField objectField = _addCustomObjectField(
+					new EncryptedObjectFieldBuilder(
+					).labelMap(
+						LocalizedMapUtil.getLocalizedMap(
+							RandomTestUtil.randomString())
+					).name(
+						"encrypted"
+					).objectDefinitionId(
+						_objectDefinition.getObjectDefinitionId()
+					).build());
+
+				String emailAddress = _getRandomEmailAddress();
+
+				ObjectEntry objectEntry = _addObjectEntry(
+					HashMapBuilder.<String, Serializable>put(
+						"emailAddressRequired", emailAddress
+					).put(
+						"encrypted", RandomTestUtil.randomString()
+					).put(
+						"listTypeEntryKeyRequired", "listTypeEntryKey1"
+					).build());
+
+				SecretKeySpec secretKeySpec = new SecretKeySpec(
+					Base64.decode(key), "AES");
+				String value = RandomTestUtil.randomString();
+
+				_testGetValuesWithEncryptedObjectField(
+					value, objectEntry, objectField,
+					_encryptor.encrypt(secretKeySpec, value));
+				_testGetValuesWithEncryptedObjectField(
+					value, objectEntry, objectField,
+					_encryptor.encryptAuthenticated(secretKeySpec, value));
+
+				_setEncryptedValue(
+					objectEntry, objectField,
+					"${aesGcm:v1:" + RandomTestUtil.randomString() +
+						StringPool.CLOSE_CURLY_BRACE);
+
+				objectEntry = _objectEntryLocalService.getObjectEntry(
+					objectEntry.getObjectEntryId());
+
+				try (LogCapture logCapture =
+						LoggerTestUtil.configureLog4JLogger(
+							"com.liferay.object.service.impl." +
+								"ObjectEntryLocalServiceImpl",
+							LoggerTestUtil.WARN)) {
+
+					_assertUnreadableEncryptedValue(
+						emailAddress,
+						_objectEntryLocalService.getValues(
+							objectEntry.getObjectEntryId()));
+					_assertUnreadableEncryptedValue(
+						emailAddress, objectEntry.getValues());
+
+					List<ObjectEntry> objectEntries = Collections.singletonList(
+						_objectEntryLocalService.getObjectEntry(
+							objectEntry.getObjectEntryId()));
+
+					_objectEntryLocalService.loadValues(
+						_objectDefinitionLocalService.getObjectDefinition(
+							_objectDefinition.getObjectDefinitionId()),
+						objectEntries);
+
+					ObjectEntry loadedObjectEntry = objectEntries.get(0);
+
+					_assertUnreadableEncryptedValue(
+						emailAddress, loadedObjectEntry.getValues());
+
+					List<LogEntry> logEntries = logCapture.getLogEntries();
+
+					LogEntry logEntry = logEntries.get(0);
+
+					Assert.assertEquals(
+						"Unable to decrypt object field \"encrypted\" of " +
+							"object entry " + objectEntry.getObjectEntryId(),
+						logEntry.getMessage());
+
+					Assert.assertEquals(
+						logEntries.toString(), 3, logEntries.size());
+				}
+
+				_objectFieldLocalService.deleteObjectField(objectField);
+			});
 	}
 
 	@Test
@@ -12286,6 +12393,14 @@ public class ObjectEntryLocalServiceTest {
 			publishedObjectEntry.getStatus());
 	}
 
+	private void _assertUnreadableEncryptedValue(
+		String expectedEmailAddress, Map<String, Serializable> values) {
+
+		Assert.assertEquals(
+			expectedEmailAddress, values.get("emailAddressRequired"));
+		Assert.assertEquals(StringPool.BLANK, values.get("encrypted"));
+	}
+
 	private void _assertValuesLoaded(
 			ObjectEntry expectedObjectEntry, ObjectEntry objectEntry)
 		throws Exception {
@@ -12651,6 +12766,22 @@ public class ObjectEntryLocalServiceTest {
 			Consumer<Map<String, Object>> consumer, String key)
 		throws PortalException {
 
+		return _registerTestObjectValidationRuleEngine(
+			inputObjects -> {
+				consumer.accept(inputObjects);
+
+				return HashMapBuilder.<String, Object>put(
+					"validationCriteriaMet", true
+				).build();
+			},
+			key);
+	}
+
+	private Closeable _registerTestObjectValidationRuleEngine(
+			Function<Map<String, Object>, Map<String, Object>> function,
+			String key)
+		throws PortalException {
+
 		Bundle bundle = FrameworkUtil.getBundle(
 			ObjectEntryLocalServiceTest.class);
 
@@ -12662,7 +12793,7 @@ public class ObjectEntryLocalServiceTest {
 				new TestObjectValidationRuleEngine(
 					TestPropsValues.getCompanyId(),
 					Collections.singletonList(_objectDefinition.getName()),
-					consumer, key),
+					function, key),
 				null);
 
 		return serviceRegistration::unregister;
@@ -12674,6 +12805,32 @@ public class ObjectEntryLocalServiceTest {
 				System.currentTimeMillis() - TimeUnit.MINUTE.toMillis(1)));
 
 		return _objectEntryLocalService.updateObjectEntry(objectEntry);
+	}
+
+	private void _setEncryptedValue(
+			ObjectEntry objectEntry, ObjectField objectField, String value)
+		throws Exception {
+
+		try (Connection connection = DataAccess.getConnection();
+
+			PreparedStatement preparedStatement = connection.prepareStatement(
+				StringBundler.concat(
+					"update ", objectField.getDBTableName(), " set ",
+					objectField.getDBColumnName(), " = ? where ",
+					_objectDefinition.getPKObjectFieldDBColumnName(),
+					" = ?"))) {
+
+			preparedStatement.setString(1, value);
+			preparedStatement.setLong(2, objectEntry.getObjectEntryId());
+
+			preparedStatement.executeUpdate();
+		}
+
+		EntityCacheUtil.removeResult(
+			objectEntry.getClass(), objectEntry.getPrimaryKeyObj());
+		FinderCacheUtil.clearDSLQueryCache(_objectDefinition.getDBTableName());
+		FinderCacheUtil.clearDSLQueryCache(
+			_objectDefinition.getExtensionDBTableName());
 	}
 
 	private void _testAddObjectEntry(
@@ -12921,6 +13078,65 @@ public class ObjectEntryLocalServiceTest {
 				parentObjectDefinition);
 			_objectDefinitionLocalService.deleteObjectDefinition(
 				childObjectDefinition);
+		}
+	}
+
+	private void _testAddObjectEntryWithJavaDelegateObjectValidationRule(
+			String errorMessage)
+		throws Exception {
+
+		String key =
+			ObjectValidationRuleConstants.ENGINE_TYPE_JAVA_DELEGATE_PREFIX +
+				RandomTestUtil.randomString();
+
+		try (Closeable closeable = _registerTestObjectValidationRuleEngine(
+				inputObjects -> {
+					Assert.assertEquals(
+						LocaleUtil.getDefault(), inputObjects.get("locale"));
+
+					return HashMapBuilder.<String, Object>put(
+						"errorMessage", errorMessage
+					).put(
+						"validationCriteriaMet", false
+					).build();
+				},
+				key)) {
+
+			String errorLabel = RandomTestUtil.randomString();
+
+			ObjectValidationRule objectValidationRule =
+				_addObjectValidationRule(
+					key, LocalizedMapUtil.getLocalizedMap(errorLabel),
+					StringPool.BLANK);
+
+			ModelListenerException modelListenerException = Assert.assertThrows(
+				ModelListenerException.class,
+				() -> _addObjectEntry(
+					HashMapBuilder.<String, Serializable>put(
+						"emailAddressRequired", RandomTestUtil.randomString()
+					).put(
+						"listTypeEntryKeyRequired", "listTypeEntryKey1"
+					).build()));
+
+			ObjectValidationRuleEngineException
+				objectValidationRuleEngineException =
+					(ObjectValidationRuleEngineException)
+						modelListenerException.getCause();
+
+			List<ObjectValidationRuleResult> objectValidationRuleResults =
+				objectValidationRuleEngineException.
+					getObjectValidationRuleResults();
+
+			_assertObjectValidationRuleResult(
+				GetterUtil.getString(errorMessage, errorLabel), null,
+				objectValidationRuleResults.get(0));
+
+			Assert.assertEquals(
+				objectValidationRuleResults.toString(), 1,
+				objectValidationRuleResults.size());
+
+			_objectValidationRuleLocalService.deleteObjectValidationRule(
+				objectValidationRule);
 		}
 	}
 
@@ -13648,6 +13864,21 @@ public class ObjectEntryLocalServiceTest {
 			LocaleThreadLocal.setThemeDisplayLocale(originalThemeDisplayLocale);
 			LocaleThreadLocal.setSiteDefaultLocale(originalSiteDefaultLocale);
 		}
+	}
+
+	private void _testGetValuesWithEncryptedObjectField(
+			String expectedValue, ObjectEntry objectEntry,
+			ObjectField objectField, String value)
+		throws Exception {
+
+		_setEncryptedValue(objectEntry, objectField, value);
+
+		Assert.assertEquals(
+			expectedValue,
+			MapUtil.getString(
+				_objectEntryLocalService.getValues(
+					objectEntry.getObjectEntryId()),
+				"encrypted"));
 	}
 
 	private void _testPartialUpdateObjectEntryExternalReferenceCode()
@@ -15433,7 +15664,7 @@ public class ObjectEntryLocalServiceTest {
 		extends BaseModelListener<DLFileEntry> {
 
 		public long getLastFileEntryId() {
-			return _fileEntryIds.get(_fileEntryIds.size() - 1);
+			return _fileEntryIds.getLast();
 		}
 
 		@Override
@@ -15455,11 +15686,7 @@ public class ObjectEntryLocalServiceTest {
 		public Map<String, Object> execute(
 			Map<String, Object> inputObjects, String script) {
 
-			_consumer.accept(inputObjects);
-
-			return HashMapBuilder.<String, Object>put(
-				"validationCriteriaMet", true
-			).build();
+			return _function.apply(inputObjects);
 		}
 
 		@Override
@@ -15484,17 +15711,19 @@ public class ObjectEntryLocalServiceTest {
 
 		private TestObjectValidationRuleEngine(
 			long allowedCompanyId, List<String> allowedObjectDefinitionNames,
-			Consumer<Map<String, Object>> consumer, String key) {
+			Function<Map<String, Object>, Map<String, Object>> function,
+			String key) {
 
 			_allowedCompanyId = allowedCompanyId;
 			_allowedObjectDefinitionNames = allowedObjectDefinitionNames;
-			_consumer = consumer;
+			_function = function;
 			_key = key;
 		}
 
 		private final long _allowedCompanyId;
 		private final List<String> _allowedObjectDefinitionNames;
-		private final Consumer<Map<String, Object>> _consumer;
+		private final Function<Map<String, Object>, Map<String, Object>>
+			_function;
 		private final String _key;
 
 	}

@@ -225,13 +225,14 @@ public class SegmentsExperienceLocalServiceImpl
 	}
 
 	@Override
-	public void deleteSegmentsEntrySegmentsExperiences(
-			long groupId, String segmentsEntryERC, String segmentsEntryScopeERC)
+	public void deleteCompanySegmentsEntrySegmentsExperiences(
+			long companyId, String segmentsEntryERC,
+			String segmentsEntryScopeERC)
 		throws PortalException {
 
 		List<SegmentsExperience> segmentsExperiences =
-			segmentsExperiencePersistence.findByG_SEERC_SESERC(
-				groupId, segmentsEntryERC, segmentsEntryScopeERC);
+			segmentsExperiencePersistence.findByC_SEERC_SESERC(
+				companyId, segmentsEntryERC, segmentsEntryScopeERC);
 
 		for (SegmentsExperience segmentsExperience : segmentsExperiences) {
 			segmentsExperienceLocalService.deleteSegmentsExperience(
@@ -241,12 +242,12 @@ public class SegmentsExperienceLocalServiceImpl
 
 	@Override
 	public void deleteSegmentsEntrySegmentsExperiences(
-			String segmentsEntryERC, String segmentsEntryScopeERC)
+			long groupId, String segmentsEntryERC, String segmentsEntryScopeERC)
 		throws PortalException {
 
 		List<SegmentsExperience> segmentsExperiences =
-			segmentsExperiencePersistence.findBySEERC_SESERC(
-				segmentsEntryERC, segmentsEntryScopeERC);
+			segmentsExperiencePersistence.findByG_SEERC_SESERC(
+				groupId, segmentsEntryERC, segmentsEntryScopeERC);
 
 		for (SegmentsExperience segmentsExperience : segmentsExperiences) {
 			segmentsExperienceLocalService.deleteSegmentsExperience(
@@ -416,6 +417,14 @@ public class SegmentsExperienceLocalServiceImpl
 
 		return segmentsExperiencePersistence.fetchByG_SEK_P(
 			groupId, segmentsExperienceKey, plid);
+	}
+
+	@Override
+	public List<SegmentsExperience> getCompanySegmentsEntrySegmentsExperiences(
+		long companyId, String segmentsEntryERC, String segmentsEntryScopeERC) {
+
+		return segmentsExperiencePersistence.findByC_SEERC_SESERC(
+			companyId, segmentsEntryERC, segmentsEntryScopeERC);
 	}
 
 	@Override

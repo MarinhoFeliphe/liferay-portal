@@ -41,7 +41,6 @@ import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.ResourceActions;
 import com.liferay.portal.kernel.security.permission.ResourceActionsUtil;
-import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
@@ -636,25 +635,9 @@ public class DataDefinitionResourceTest
 				problem.getType());
 		}
 
-		// Provide default data layout name when no name is provided
+		// Provide an empty default value when no default value is provided
 
-		DataDefinition dataDefinition =
-			dataDefinitionResource.postSiteDataDefinitionByContentType(
-				testGroup.getGroupId(), _CONTENT_TYPE,
-				DataDefinition.toDTO(
-					DataDefinitionTestUtil.read(
-						"data-definition-empty-data-layout-name.json")));
-
-		DataLayout dataLayout = dataDefinition.getDefaultDataLayout();
-
-		Assert.assertEquals(dataDefinition.getName(), dataLayout.getName());
-
-		dataDefinitionResource.deleteDataDefinition(dataDefinition.getId());
-
-		// Provide empty string as the data definition field default value when
-		// no default value is provided
-
-		dataDefinition = DataDefinition.toDTO(
+		DataDefinition dataDefinition = DataDefinition.toDTO(
 			DataDefinitionTestUtil.read("data-definition-basic.json"));
 
 		DataDefinitionField[] dataDefinitionFields =
@@ -677,10 +660,22 @@ public class DataDefinitionResourceTest
 		dataDefinitionField = dataDefinitionFields[0];
 
 		Assert.assertEquals(
-			HashMapBuilder.<String, Object>put(
-				"en_US", StringPool.BLANK
-			).build(),
-			dataDefinitionField.getDefaultValue());
+			Collections.emptyMap(), dataDefinitionField.getDefaultValue());
+
+		dataDefinitionResource.deleteDataDefinition(dataDefinition.getId());
+
+		// Provide default data layout name when no name is provided
+
+		dataDefinition =
+			dataDefinitionResource.postSiteDataDefinitionByContentType(
+				testGroup.getGroupId(), _CONTENT_TYPE,
+				DataDefinition.toDTO(
+					DataDefinitionTestUtil.read(
+						"data-definition-empty-data-layout-name.json")));
+
+		DataLayout dataLayout = dataDefinition.getDefaultDataLayout();
+
+		Assert.assertEquals(dataDefinition.getName(), dataLayout.getName());
 
 		dataDefinitionResource.deleteDataDefinition(dataDefinition.getId());
 	}
@@ -1495,9 +1490,6 @@ public class DataDefinitionResourceTest
 
 	@Inject
 	private static ResourceActions _resourceActions;
-
-	@Inject
-	private CompanyLocalService _companyLocalService;
 
 	@Inject
 	private DDMStructureLocalService _ddmStructureLocalService;

@@ -111,6 +111,7 @@ import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
 import com.liferay.portal.kernel.template.TemplateConstants;
 import com.liferay.portal.kernel.test.AssertUtils;
 import com.liferay.portal.kernel.test.TestInfo;
@@ -962,6 +963,7 @@ public class JournalArticleLocalServiceTest {
 			journalArticle, "Test-2");
 
 		_testCopyArticle(journalArticle, " (Copy)", "-copy-");
+		_testCopyArticleWithWorkflowDefinitionLink(journalArticle);
 	}
 
 	@Test
@@ -2868,9 +2870,9 @@ public class JournalArticleLocalServiceTest {
 
 		Set<Locale> availableLocales = ddmFormValues.getAvailableLocales();
 
+		Assert.assertFalse(availableLocales.contains(LocaleUtil.SPAIN));
 		Assert.assertEquals(
 			availableLocales.toString(), 1, availableLocales.size());
-		Assert.assertFalse(availableLocales.contains(LocaleUtil.SPAIN));
 
 		_validateDDMFormFieldValues(ddmFormValues.getDDMFormFieldValues());
 	}
@@ -2943,9 +2945,9 @@ public class JournalArticleLocalServiceTest {
 
 		Set<Locale> availableLocales = ddmFormValues.getAvailableLocales();
 
+		Assert.assertFalse(availableLocales.contains(LocaleUtil.SPAIN));
 		Assert.assertEquals(
 			availableLocales.toString(), 1, availableLocales.size());
-		Assert.assertFalse(availableLocales.contains(LocaleUtil.SPAIN));
 
 		_validateDDMFormFieldValues(ddmFormValues.getDDMFormFieldValues());
 	}
@@ -3890,6 +3892,35 @@ public class JournalArticleLocalServiceTest {
 			oldResourcePermissions.size(), newResourcePermissions.size());
 	}
 
+	private void _testCopyArticleWithWorkflowDefinitionLink(
+			JournalArticle journalArticle)
+		throws Exception {
+
+		JournalArticle journalArticle1 =
+			_journalArticleLocalService.copyArticle(
+				journalArticle.getUserId(), journalArticle.getGroupId(),
+				journalArticle.getArticleId(), null, true,
+				journalArticle.getVersion());
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED, journalArticle1.getStatus());
+
+		_workflowDefinitionLinkLocalService.updateWorkflowDefinitionLink(
+			TestPropsValues.getUserId(), _group.getCompanyId(),
+			_group.getGroupId(), JournalFolder.class.getName(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			JournalArticleConstants.DDM_STRUCTURE_ID_ALL, "Single Approver", 1);
+
+		JournalArticle journalArticle2 =
+			_journalArticleLocalService.copyArticle(
+				journalArticle.getUserId(), journalArticle.getGroupId(),
+				journalArticle.getArticleId(), null, true,
+				journalArticle.getVersion());
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_DRAFT, journalArticle2.getStatus());
+	}
+
 	private String _toJSON(FileEntry fileEntry) {
 		return JSONUtil.put(
 			"alt", StringPool.BLANK
@@ -3951,11 +3982,11 @@ public class JournalArticleLocalServiceTest {
 			if (value != null) {
 				Set<Locale> valueAvailableLocales = value.getAvailableLocales();
 
+				Assert.assertFalse(
+					valueAvailableLocales.contains(LocaleUtil.SPAIN));
 				Assert.assertEquals(
 					valueAvailableLocales.toString(), 1,
 					valueAvailableLocales.size());
-				Assert.assertFalse(
-					valueAvailableLocales.contains(LocaleUtil.SPAIN));
 
 				Assert.assertEquals(
 					value.getString(value.getDefaultLocale()),
@@ -4118,5 +4149,9 @@ public class JournalArticleLocalServiceTest {
 
 	@Inject
 	private UserLocalService _userLocalService;
+
+	@Inject
+	private WorkflowDefinitionLinkLocalService
+		_workflowDefinitionLinkLocalService;
 
 }
