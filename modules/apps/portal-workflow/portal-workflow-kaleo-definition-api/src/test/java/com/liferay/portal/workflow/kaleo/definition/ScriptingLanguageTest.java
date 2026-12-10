@@ -27,7 +27,8 @@ public class ScriptingLanguageTest {
 	public void testParseScriptingLanguages() throws Exception {
 		for (String value :
 				new String[] {
-					"drl", "groovy", "java", "function#foo", "function#foo-bar"
+					"drl", "groovy", "java", "jsonata", "function#foo",
+					"function#foo-bar"
 				}) {
 
 			ScriptLanguage scriptLanguage = ScriptLanguage.parse(value);
