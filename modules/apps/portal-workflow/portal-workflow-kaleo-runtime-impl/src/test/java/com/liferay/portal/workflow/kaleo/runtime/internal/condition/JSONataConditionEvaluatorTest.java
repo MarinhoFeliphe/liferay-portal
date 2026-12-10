@@ -72,6 +72,17 @@ public class JSONataConditionEvaluatorTest {
 					"$number(entryClassPK) > 1000 ? \"review\" : \"approve\""));
 		Assert.assertEquals(
 			"review", _evaluate("userId = 20123 ? \"review\" : \"approve\""));
+		Assert.assertEquals(
+			"Wiki Entry", _evaluate("$replace(entryType, \"Blog\", \"Wiki\")"));
+		Assert.assertEquals(
+			"xbxbab", _evaluate("$replace(\"ababab\", \"a\", \"x\", 2)"));
+		Assert.assertEquals(
+			"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!",
+			_evaluate(
+				"$replace(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!\", " +
+					"\"^(.*a){12}$\", \"x\", 1)"));
+		Assert.assertEquals(
+			"review", _evaluate("10 / 2 = 5 ? \"review\" : \"approve\""));
 
 		Assert.assertThrows(
 			IllegalStateException.class,
@@ -84,6 +95,23 @@ public class JSONataConditionEvaluatorTest {
 		Assert.assertThrows(
 			JException.class, () -> _evaluate("entryClassPK > 1000"));
 		Assert.assertThrows(JException.class, () -> _evaluate("entryType ="));
+
+		for (String script :
+				new String[] {
+					"$contains(entryType, /Blog/) ? \"review\" : \"approve\"",
+					"$eval(\"\\\"review\\\"\")",
+					"$eval(\"$contains(entryType, /\" & entryType & \"/)\")",
+					"$replace(entryType, /Blog/, \"Wiki\")",
+					"($regex := /Blog/; $contains(entryType, $regex) ? " +
+						"\"review\" : \"approve\")",
+					"(function($value) { $contains($value, /Blog/) })" +
+						"(entryType) ? \"review\" : \"approve\""
+				}) {
+
+			Assert.assertThrows(
+				script, IllegalArgumentException.class,
+				() -> _evaluate(script));
+		}
 	}
 
 	private String _evaluate(String script) throws Exception {
