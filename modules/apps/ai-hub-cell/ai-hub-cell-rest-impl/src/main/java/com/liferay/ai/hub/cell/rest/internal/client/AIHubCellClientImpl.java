@@ -102,9 +102,6 @@ public class AIHubCellClientImpl implements AIHubCellClient {
 			_configurationProvider.getCompanyConfiguration(
 				AIHubCellConfiguration.class, companyId);
 
-		JSONObject accessTokenJSONObject = AIHubCellAccessTokenWebCacheItem.get(
-			aiHubCellConfiguration, companyId);
-
 		OAuth2Application oAuth2Application =
 			_oAuth2ApplicationLocalService.
 				getOAuth2ApplicationByExternalReferenceCode(
@@ -113,6 +110,9 @@ public class AIHubCellClientImpl implements AIHubCellClient {
 		User user =
 			AIHubAgentDefinitionServiceAccountUtil.getServiceAccountUser(
 				externalReferenceCode, companyId);
+
+		JSONObject accessTokenJSONObject = AIHubCellAccessTokenWebCacheItem.get(
+			aiHubCellConfiguration, companyId);
 
 		return _postAIHubAgentInstance(
 			accessTokenJSONObject.getString("access_token"), contextJSONObject,
