@@ -334,6 +334,14 @@ public class AIHubCellClientImplTest {
 
 			User user = Mockito.mock(User.class);
 
+			long agentUserId = RandomTestUtil.randomLong();
+
+			Mockito.when(
+				user.getUserId()
+			).thenReturn(
+				agentUserId
+			);
+
 			aiHubAgentDefinitionServiceAccountUtilMockedStatic.when(
 				() ->
 					AIHubAgentDefinitionServiceAccountUtil.
@@ -341,14 +349,6 @@ public class AIHubCellClientImplTest {
 							externalReferenceCode, _COMPANY_ID)
 			).thenReturn(
 				user
-			);
-
-			long agentUserId = RandomTestUtil.randomLong();
-
-			Mockito.when(
-				user.getUserId()
-			).thenReturn(
-				agentUserId
 			);
 
 			String clientCredentialsAccessToken = RandomTestUtil.randomString();
